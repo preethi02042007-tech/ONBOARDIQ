@@ -11,12 +11,47 @@ def execute_tool(message, employee_id):
 
     intent = classify_intent(message)
 
+    # 1. POLICY QUESTIONS
     if intent == "POLICY_QUESTION":
+
+        message_lower = message.lower()
+
+        if "leave" in message_lower:
+            answer = (
+                "Sample policy: Employees should apply for leave "
+                "through the HR system and get manager approval."
+            )
+
+        elif "working hours" in message_lower or "work hours" in message_lower:
+            answer = (
+                "Sample policy: Standard working hours are "
+                "9 AM to 5 PM, Monday to Friday."
+            )
+
+        elif "work from home" in message_lower or "remote work" in message_lower:
+            answer = (
+                "Sample policy: Employees should obtain "
+                "manager approval before working remotely."
+            )
+
+        elif "holiday" in message_lower:
+            answer = (
+                "Sample policy: Company holidays are listed "
+                "in the official holiday calendar."
+            )
+
+        else:
+            answer = (
+                "I don't have an answer for that policy question. "
+                "Please contact HR."
+            )
+
         return {
             "intent": intent,
-            "message": "Please check your company's official policy document."
+            "message": answer
         }
 
+    # 2. SOFTWARE ACCESS REQUEST
     elif intent == "SOFTWARE_ACCESS":
 
         words = message.split()
@@ -29,6 +64,7 @@ def execute_tool(message, employee_id):
 
         for word in words:
             clean_word = word.lower().strip(".,!?")
+
             if clean_word in known_software:
                 software = clean_word.capitalize()
                 break
@@ -45,6 +81,7 @@ def execute_tool(message, employee_id):
             "result": create_access_ticket(employee_id, software)
         }
 
+    # 3. MENTOR MEETING
     elif intent == "MENTOR_MEETING":
 
         date_match = re.search(r"\d{4}-\d{2}-\d{2}", message)
@@ -54,7 +91,10 @@ def execute_tool(message, employee_id):
             return {
                 "intent": intent,
                 "needs_more_info": True,
-                "message": "Please provide your meeting date (YYYY-MM-DD) and time (HH:MM)."
+                "message": (
+                    "Please provide your meeting date "
+                    "(YYYY-MM-DD) and time (HH:MM)."
+                )
             }
 
         date = date_match.group()
@@ -65,6 +105,7 @@ def execute_tool(message, employee_id):
             "result": schedule_mentor(employee_id, date, time)
         }
 
+    # 4. ONBOARDING CHECKLIST
     elif intent == "SETUP_CHECKLIST":
 
         return {
@@ -72,8 +113,13 @@ def execute_tool(message, employee_id):
             "result": generate_checklist(employee_id)
         }
 
+    # 5. UNKNOWN REQUEST
     else:
+
         return {
             "intent": "UNKNOWN",
-            "message": "I could not understand your request."
+            "message": (
+                "I could not understand your request. "
+                "Please explain what you need."
+            )
         }
