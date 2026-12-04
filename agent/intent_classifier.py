@@ -1,24 +1,89 @@
 
+import re
+
+
 def classify_intent(message):
-    message = message.lower()
+    message = message.lower().strip()
 
-    # 1. Policy questions
-    policy_words = ["policy", "leave", "holidays", "working hours",
-                    "work from home", "company rules", "salary"]
+    # Checklist task update requests
+    if (
+        re.search(r"\btask\s+\d+\b", message)
+        and any(word in message for word in [
+            "complete",
+            "completed",
+            "done",
+            "finish",
+            "finished",
+            "mark",
+            "update"
+        ])
+    ):
+        return "UPDATE_CHECKLIST"
 
-    # 2. Software access requests
-    access_words = ["access", "permission", "install", "software",
-                    "github", "python", "vscode", "slack"]
+    policy_words = [
+        "policy",
+        "leave",
+        "holidays",
+        "working hours",
+        "work from home",
+        "company rules",
+        "salary"
+    ]
 
-    # 3. Mentor meeting requests
-    mentor_words = ["mentor", "meeting", "schedule", "appointment",
-                    "meet", "discussion"]
+    access_words = [
+        "access",
+        "permission",
+        "install",
+        "software",
+        "github",
+        "python",
+        "vscode",
+        "slack",
+        "figma"
+    ]
 
-    # 4. Setup checklist requests
-    checklist_words = ["checklist", "setup", "onboarding",
-                       "tasks", "new employee", "getting started"]
+    meeting_action_words = [
+        "schedule",
+        "book",
+        "arrange",
+        "set up",
+        "organize",
+        "plan"
+    ]
 
-    if any(word in message for word in policy_words):
+    meeting_subject_words = [
+        "meeting",
+        "mentor",
+        "appointment",
+        "discussion"
+    ]
+
+    mentor_words = [
+        "mentor",
+        "meeting",
+        "schedule",
+        "appointment",
+        "meet",
+        "discussion"
+    ]
+
+    checklist_words = [
+        "checklist",
+        "setup",
+        "onboarding",
+        "tasks",
+        "new employee",
+        "getting started"
+    ]
+
+    # Prioritize explicit meeting requests.
+    if (
+        any(word in message for word in meeting_action_words)
+        and any(word in message for word in meeting_subject_words)
+    ):
+        return "MENTOR_MEETING"
+
+    elif any(word in message for word in policy_words):
         return "POLICY_QUESTION"
 
     elif any(word in message for word in access_words):
