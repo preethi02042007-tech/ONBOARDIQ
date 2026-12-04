@@ -1,0 +1,30 @@
+
+# Secrets and environment variables
+.env
+.env.*
+
+# Python virtual environments
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Local databases and uploads
+chroma_db/
+uploads/
+onboardiq_test.zip
+
+# IDE files
+.vscode/
+.idea/
+
+# Test and tool caches
+.pytest_cache/
+.mypy_cache/
+
+# Operating system
+.DS_Store
+Thumbs.db
