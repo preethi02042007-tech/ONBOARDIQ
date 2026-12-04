@@ -1,31 +1,43 @@
+
 from rag.rag_pipeline import ask_company_policy
 
 
 questions = [
-    "What employee wellbeing initiatives does Wipro describe?",
-    "What does Wipro report about employee learning and development?",
-    "What does Wipro disclose about diversity and inclusion?",
-    "What is Wipro's exact monthly salary for a fresher software engineer?",
-    "What is the company's official password reset procedure?"
+    (
+        "How does Wipro support employee learning, skill development, "
+        "leadership development, and career growth?"
+    )
 ]
 
 
 if __name__ == "__main__":
 
+    print("=" * 70)
+    print("ONBOARDIQ - IMPROVED LEARNING AND DEVELOPMENT TEST")
+    print("=" * 70)
+
     for question in questions:
 
-        print("\n" + "=" * 60)
-        print("QUESTION:", question)
+        print("\nQUESTION:")
+        print(question)
 
-        result = ask_company_policy(question)
+        print("\nPROCESSING...")
+        result = ask_company_policy(question, top_k=5)
 
         print("\nANSWER:")
         print(result["answer"])
 
         print("\nRETRIEVED SOURCES:")
 
-        for source in result["sources"]:
-            print(
-                f"- {source['document']} "
-                f"(Page {source['page']})"
-            )
+        if result["sources"]:
+            for source in result["sources"]:
+                print(
+                    f"- Document: {source['document']} "
+                    f"| Page: {source['page']}"
+                )
+        else:
+            print("No relevant sources found.")
+
+        print("\n" + "=" * 70)
+        print("TEST COMPLETED")
+        print("=" * 70)
