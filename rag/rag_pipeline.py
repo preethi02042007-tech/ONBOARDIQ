@@ -1,3 +1,5 @@
+
+import re
 from pathlib import Path
 
 from rag.pdf_processor import extract_text_from_pdf
@@ -7,9 +9,17 @@ from rag.vector_store import add_documents, search_documents
 from core.llm import ask_ai
 
 
-# Initial experimental cosine-distance threshold
-MAX_DISTANCE = 0.43
+# ==================================================
+# CONFIGURATION
+# ==================================================
 
+MAX_DISTANCE = 0.43
+DEFAULT_TOP_K = 5
+
+
+# ==================================================
+# PDF INGESTION
+# ==================================================
 
 def ingest_policy_pdf(pdf_file, source_name=None):
     """Extract, chunk, embed and store a policy PDF."""
@@ -45,7 +55,93 @@ def ingest_policy_pdf(pdf_file, source_name=None):
     }
 
 
-def ask_company_policy(question, top_k=3):
+# ==================================================
+# MULTI-QUERY RETRIEVAL
+# ==================================================
+
+def build_query_variants(question):
+    """Generate alternative queries for better policy retrieval."""
+
+    variants = [question.strip()]
+    question_lower = question.lower()
+
+    supplier_terms = [
+        "supplier",
+        "suppliers",
+        "supply chain",
+        "procurement",
+        "three e",
+        "ethical",
+        "equitable",
+        "ecological",
+        "diversity"
+    ]
+
+    if any(term in question_lower for term in supplier_terms):
+
+        variants.extend([
+            (
+                "What ethical, equitable and ecological practices "
+                "does Wipro expect from suppliers?"
+            ),
+            (
+                "What are Wipro's ethical procurement requirements "
+                "for suppliers, including Code of Business Conduct "
+                "and Supplier Code of Conduct?"
+            ),
+            (
+                "What accessibility, disability inclusion, "
+                "diversity and equitable opportunity requirements "
+                "does Wipro expect from suppliers?"
+            ),
+            (
+                "What environmental standards and ecological "
+                "sustainability practices must Wipro suppliers "
+                "follow?"
+            ),
+            (
+                "What products and services must suppliers provide "
+                "to meet Wipro's environmental sustainability "
+                "expectations?"
+            )
+        ])
+
+    return list(dict.fromkeys(variants))
+
+
+# ==================================================
+# CITATION EXTRACTION
+# ==================================================
+
+def extract_used_sources(answer, allowed_sources):
+    """
+    Return only sources whose exact document/page citation
+    appears in the generated answer.
+    """
+
+    if not answer:
+        return []
+
+    used_sources = []
+
+    for source in allowed_sources:
+
+        document = source["document"]
+        page = source["page"]
+
+        citation = f"[{document}, Page {page}]"
+
+        if citation in answer and source not in used_sources:
+            used_sources.append(source)
+
+    return used_sources
+
+
+# ==================================================
+# COMPANY POLICY QUESTION ANSWERING
+# ==================================================
+
+def ask_company_policy(question, top_k=DEFAULT_TOP_K):
     """Retrieve relevant policy information and generate a grounded answer."""
 
     if not question or not question.strip():
@@ -54,19 +150,59 @@ def ask_company_policy(question, top_k=3):
             "sources": []
         }
 
-    # 1. Generate question embedding
-    query_embedding = generate_embeddings(
-        [question.strip()]
-    )[0]
+    # ----------------------------------------------
+    # 1. Generate alternative search queries
+    # ----------------------------------------------
 
-    # 2. Retrieve candidate chunks
-    retrieved_chunks = search_documents(
-        query_embedding,
-        top_k=top_k
+    query_variants = build_query_variants(question)
+
+    print("\nSEARCH QUERIES:")
+
+    for query in query_variants:
+        print("-", query)
+
+    # ----------------------------------------------
+    # 2. Search using every query
+    # ----------------------------------------------
+
+    retrieved_by_id = {}
+
+    for query in query_variants:
+
+        query_embedding = generate_embeddings([query])[0]
+
+        results = search_documents(
+            query_embedding,
+            top_k=top_k
+        )
+
+        for item in results:
+
+            metadata = item["metadata"]
+
+            chunk_key = (
+                metadata["source"],
+                metadata["page"],
+                metadata["chunk_id"]
+            )
+
+            if (
+                chunk_key not in retrieved_by_id
+                or item["distance"]
+                < retrieved_by_id[chunk_key]["distance"]
+            ):
+                retrieved_by_id[chunk_key] = item
+
+    # ----------------------------------------------
+    # 3. Rank retrieved chunks
+    # ----------------------------------------------
+
+    retrieved_chunks = sorted(
+        retrieved_by_id.values(),
+        key=lambda item: item["distance"]
     )
 
-    # 3. Display retrieval distances
-    print("\nRETRIEVAL DISTANCES:")
+    print("\nCOMBINED RETRIEVAL RESULTS:")
 
     for item in retrieved_chunks:
         print(
@@ -74,7 +210,10 @@ def ask_company_policy(question, top_k=3):
             f"Distance: {item['distance']:.4f}"
         )
 
+    # ----------------------------------------------
     # 4. Filter irrelevant chunks
+    # ----------------------------------------------
+
     relevant_chunks = [
         item for item in retrieved_chunks
         if item["distance"] <= MAX_DISTANCE
@@ -85,7 +224,6 @@ def ask_company_policy(question, top_k=3):
         f"out of {len(retrieved_chunks)}"
     )
 
-    # 5. Reject questions without sufficiently relevant context
     if not relevant_chunks:
         return {
             "answer": (
@@ -97,12 +235,16 @@ def ask_company_policy(question, top_k=3):
             "sources": []
         }
 
-    # 6. Build context and source list
+    # ----------------------------------------------
+    # 5. Build context and allowed citation list
+    # ----------------------------------------------
+
     context_parts = []
-    sources = []
+    allowed_sources = []
     allowed_citations = []
 
     for item in relevant_chunks:
+
         metadata = item["metadata"]
 
         source_name = metadata["source"]
@@ -119,8 +261,8 @@ def ask_company_policy(question, top_k=3):
             "page": page_number
         }
 
-        if source not in sources:
-            sources.append(source)
+        if source not in allowed_sources:
+            allowed_sources.append(source)
 
         citation = f"[{source_name}, Page {page_number}]"
 
@@ -130,7 +272,10 @@ def ask_company_policy(question, top_k=3):
     context = "\n\n".join(context_parts)
     citation_list = "\n".join(allowed_citations)
 
-    # 7. Construct grounded Gemini prompt
+    # ----------------------------------------------
+    # 6. Construct grounded Gemini prompt
+    # ----------------------------------------------
+
     prompt = f"""
 You are ONBOARDIQ, a corporate policy assistant.
 
@@ -152,6 +297,14 @@ STRICT CITATION RULES:
 8. Distinguish reported information from mandatory
    employee policies.
 9. Keep the answer clear and easy to understand.
+10. Combine relevant information from multiple
+    retrieved chunks when necessary.
+11. Explain each principle separately when the
+    question asks about multiple principles.
+12. Explain actual expectations rather than merely
+    repeating headings.
+13. If details are absent from the retrieved context,
+    explicitly state that limitation.
 
 ALLOWED CITATIONS:
 {citation_list}
@@ -165,14 +318,40 @@ EMPLOYEE QUESTION:
 Provide a helpful answer with citations.
 """
 
-    # 8. Generate answer using Gemini
+    # ----------------------------------------------
+    # 7. Generate answer using Gemini
+    # ----------------------------------------------
+
     answer = ask_ai(prompt)
+
+    # ----------------------------------------------
+    # 8. Extract citations actually used
+    # ----------------------------------------------
+
+    used_sources = extract_used_sources(
+        answer,
+        allowed_sources
+    )
+
+    print("\nCITATION VALIDATION:")
+    print("Allowed sources:", len(allowed_sources))
+    print("Sources cited in answer:", len(used_sources))
+
+    # If the answer contains no valid citation,
+    # retain allowed sources rather than returning
+    # a misleading empty source list.
+    if not used_sources:
+        used_sources = allowed_sources
 
     return {
         "answer": answer,
-        "sources": sources
+        "sources": used_sources
     }
 
+
+# ==================================================
+# MODULE TEST
+# ==================================================
 
 if __name__ == "__main__":
 
@@ -182,10 +361,14 @@ if __name__ == "__main__":
 
     print("PDF ingestion: READY")
     print("Text chunking: READY")
-    print("Hugging Face embeddings: READY")
+    print("Embedding generation: READY")
     print("ChromaDB retrieval: READY")
+    print("Multi-query retrieval: READY")
+    print("Duplicate removal: READY")
     print("Gemini integration: READY")
     print("Citation restrictions: READY")
+    print("Citation extraction: READY")
     print("Retrieval distance filtering: READY")
 
     print("\nRAG PIPELINE MODULE READY")
+

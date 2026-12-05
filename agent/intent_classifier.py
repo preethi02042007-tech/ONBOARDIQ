@@ -5,20 +5,56 @@ import re
 def classify_intent(message):
     message = message.lower().strip()
 
-    # Checklist task update requests
-    if (
+    # ==================================================
+    # 1. CHECKLIST UPDATE REQUESTS
+    # ==================================================
+
+    update_actions = [
+        "complete",
+        "completed",
+        "finish",
+        "finished",
+        "done",
+        "mark",
+        "update"
+    ]
+
+    checklist_task_hints = [
+        "company email",
+        "email account",
+        "laptop",
+        "required software",
+        "github access",
+        "company policies",
+        "company policy",
+        "assigned mentor",
+        "security training",
+        "team introduction"
+    ]
+
+    has_update_action = any(
+        re.search(r"\b" + re.escape(word) + r"\b", message)
+        for word in update_actions
+    )
+
+    has_task_number = bool(
         re.search(r"\btask\s+\d+\b", message)
-        and any(word in message for word in [
-            "complete",
-            "completed",
-            "done",
-            "finish",
-            "finished",
-            "mark",
-            "update"
-        ])
+    )
+
+    has_task_name = any(
+        hint in message
+        for hint in checklist_task_hints
+    )
+
+    if (
+        has_update_action
+        and (has_task_number or has_task_name)
     ):
         return "UPDATE_CHECKLIST"
+
+    # ==================================================
+    # 2. POLICY QUESTIONS
+    # ==================================================
 
     policy_words = [
         "policy",
@@ -29,6 +65,10 @@ def classify_intent(message):
         "company rules",
         "salary"
     ]
+
+    # ==================================================
+    # 3. SOFTWARE ACCESS
+    # ==================================================
 
     access_words = [
         "access",
@@ -41,6 +81,10 @@ def classify_intent(message):
         "slack",
         "figma"
     ]
+
+    # ==================================================
+    # 4. MENTOR MEETING
+    # ==================================================
 
     meeting_action_words = [
         "schedule",
@@ -67,6 +111,10 @@ def classify_intent(message):
         "discussion"
     ]
 
+    # ==================================================
+    # 5. CHECKLIST GENERATION
+    # ==================================================
+
     checklist_words = [
         "checklist",
         "setup",
@@ -76,7 +124,10 @@ def classify_intent(message):
         "getting started"
     ]
 
-    # Prioritize explicit meeting requests.
+    # ==================================================
+    # INTENT PRIORITY
+    # ==================================================
+
     if (
         any(word in message for word in meeting_action_words)
         and any(word in message for word in meeting_subject_words)
@@ -95,5 +146,4 @@ def classify_intent(message):
     elif any(word in message for word in checklist_words):
         return "SETUP_CHECKLIST"
 
-    else:
-        return "UNKNOWN"
+    return "UNKNOWN"

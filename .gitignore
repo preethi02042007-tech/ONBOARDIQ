@@ -12,9 +12,17 @@ __pycache__/
 *.py[cod]
 *.pyo
 
-# Local databases and uploads
+# Local databases and database journals
+onboardiq.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Local vector databases and uploads
 chroma_db/
 uploads/
+
+# Local test archives
 onboardiq_test.zip
 
 # IDE files
@@ -28,3 +36,7 @@ onboardiq_test.zip
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Local development test scripts
+check_admin.py
+input_test.py

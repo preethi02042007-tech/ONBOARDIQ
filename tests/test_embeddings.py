@@ -32,9 +32,10 @@ class TestEmbeddings(unittest.TestCase):
 
         mock_model.encode.assert_called_once_with(
             ["Employee policy"],
+            batch_size=32,
             convert_to_numpy=True,
             normalize_embeddings=True,
-            show_progress_bar=False
+            show_progress_bar=True
         )
 
     def test_multiple_texts_generate_multiple_vectors(self):
@@ -64,6 +65,7 @@ class TestEmbeddings(unittest.TestCase):
             second_model = embeddings.get_model()
 
             self.assertIs(first_model, second_model)
+
             mock_transformer.assert_called_once_with(
                 embeddings.MODEL_NAME,
                 device="cpu"

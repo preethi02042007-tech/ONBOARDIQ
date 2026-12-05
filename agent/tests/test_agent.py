@@ -1,9 +1,11 @@
 
 import unittest
+from unittest.mock import patch
 
 from agent.agent import process_request
 from agent.intent_classifier import classify_intent
 from agent.checklist import generate_checklist, update_checklist
+from agent.tests.test_helpers import AgentTestDatabase
 
 
 class TestIntentClassifier(unittest.TestCase):
@@ -47,8 +49,27 @@ class TestIntentClassifier(unittest.TestCase):
 
 class TestAgentWorkflows(unittest.TestCase):
 
+    def setUp(self):
+        self.test_db = AgentTestDatabase([
+            "EMP101",
+            "EMP102",
+            "EMP103",
+            "EMP104",
+            "EMP105",
+            "EMP106",
+            "EMP107",
+            "EMP108",
+        ])
+
+    def tearDown(self):
+        self.test_db.close()
+
     def test_github_access_ticket(self):
-        result = process_request("I need GitHub access", "EMP101")
+        result = process_request(
+            "I need GitHub access",
+            "EMP101",
+            self.test_db.actor
+        )
         response = result["agent_response"]
 
         self.assertEqual(response["intent"], "SOFTWARE_ACCESS")
@@ -60,17 +81,29 @@ class TestAgentWorkflows(unittest.TestCase):
         )
 
     def test_figma_access_ticket(self):
-        result = process_request("I need access to Figma", "EMP108")
+        result = process_request(
+            "I need access to Figma",
+            "EMP108",
+            self.test_db.actor
+        )
         response = result["agent_response"]
 
         self.assertEqual(response["intent"], "SOFTWARE_ACCESS")
         self.assertEqual(response["result"]["software"], "Figma")
 
     def test_policy_question(self):
-        result = process_request(
-            "What is the leave policy?",
-            "EMP102"
-        )
+        with patch(
+            "agent.tools.ask_company_policy",
+            return_value={
+                "answer": "Sample policy: employees may request leave according to company guidelines.",
+                "sources": []
+            }
+        ):
+            result = process_request(
+                "What is the leave policy?",
+                "EMP102",
+                self.test_db.actor
+            )
 
         response = result["agent_response"]
 
@@ -80,7 +113,8 @@ class TestAgentWorkflows(unittest.TestCase):
     def test_mentor_missing_details(self):
         result = process_request(
             "I want to schedule a mentor meeting",
-            "EMP103"
+            "EMP103",
+            self.test_db.actor
         )
 
         response = result["agent_response"]
@@ -91,7 +125,8 @@ class TestAgentWorkflows(unittest.TestCase):
     def test_valid_mentor_meeting(self):
         result = process_request(
             "Schedule a mentor meeting on 2026-12-08 at 10:30",
-            "EMP104"
+            "EMP104",
+            self.test_db.actor
         )
 
         response = result["agent_response"]
@@ -105,7 +140,8 @@ class TestAgentWorkflows(unittest.TestCase):
     def test_invalid_mentor_date(self):
         result = process_request(
             "Schedule a mentor meeting on 2026-99-99 at 25:90",
-            "EMP105"
+            "EMP105",
+            self.test_db.actor
         )
 
         self.assertFalse(
@@ -115,7 +151,8 @@ class TestAgentWorkflows(unittest.TestCase):
     def test_checklist_generation(self):
         result = process_request(
             "Generate my onboarding checklist",
-            "EMP106"
+            "EMP106",
+            self.test_db.actor
         )
 
         tasks = result["agent_response"]["result"]["tasks"]
@@ -126,7 +163,11 @@ class TestAgentWorkflows(unittest.TestCase):
         )
 
     def test_unknown_request(self):
-        result = process_request("Hello", "EMP107")
+        result = process_request(
+            "Hello",
+            "EMP107",
+            self.test_db.actor
+        )
 
         self.assertEqual(
             result["agent_response"]["intent"],
