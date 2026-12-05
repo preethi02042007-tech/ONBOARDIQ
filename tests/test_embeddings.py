@@ -32,10 +32,10 @@ class TestEmbeddings(unittest.TestCase):
 
         mock_model.encode.assert_called_once_with(
             ["Employee policy"],
-            batch_size=32,
+            batch_size=8,
             convert_to_numpy=True,
             normalize_embeddings=True,
-            show_progress_bar=True
+            show_progress_bar=False
         )
 
     def test_multiple_texts_generate_multiple_vectors(self):
@@ -86,3 +86,4 @@ class TestEmbeddings(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
